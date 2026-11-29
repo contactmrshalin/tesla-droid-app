@@ -3416,7 +3416,13 @@
       if (typeof p.gmic === "number") grok.micPref = p.gmic;
       if (typeof p.cgps === "number" && (p.cgps === 1) !== odo.cgps) {
         odo.cgps = p.cgps === 1;
-        if (odo.cgps) odoGeoStart(); else if (!odo.on) odoGeoStop();
+        if (odo.cgps) {
+          odoGeoStart();
+          showToast(GT.shield + " active", 4000);
+        } else {
+          if (!odo.on) odoGeoStop();
+          showToast(GT.off, 3000);
+        }
       }
       if (typeof p.cues === "number") { grok.cueMode = p.cues; grok.cues = p.cues !== 0; }
       if (typeof p.buf === "number") grok.primePref = p.buf;
@@ -3737,7 +3743,10 @@
       }, function (e) {
         odoGeoErr("code " + (e && e.code) + " " + (e && e.message || ""));
         
-        if (e && e.code === 1) odoGeoStop();
+        if (e && e.code === 1) {
+          odoGeoStop();
+          showToast("Location permission needed in Tesla browser", 5000);
+        }
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     } catch (e) { odoGeoErr("exception " + e); }
   }
@@ -3823,10 +3832,7 @@
   var GG_DICT = {
     en: { net: "GPS Shield active — navigation apps on network location (±%s m)", netNone: "GPS Shield active — acquiring network position…", car: "Car GPS restored", off: "Navigation apps back on phone GPS", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "h", m: "m", none: "No fix" },
     de: { net: "GPS Shield aktiv — Navi-Apps nutzen die Netzwerkposition, ±%s m", netNone: "GPS Shield aktiv — noch keine Netzwerkposition, das Navi steht", car: "Auto-GPS ist wieder sauber", off: "Navi-Apps wieder auf dem Handy-GPS", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "Std", m: "m", none: "keine Position" },
-    es: { net: "GPS Shield activo — los navegadores usan la posición de red, ±%s m", netNone: "GPS Shield activo — aún no hay posición de red, el navegador se detiene", car: "El GPS del coche vuelve a estar limpio", off: "Los navegadores vuelven al GPS del teléfono", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "h", m: "m", none: "sin posición" },
-    fr: { net: "GPS Shield actif — les navigateurs utilisent la position réseau, ±%s m", netNone: "GPS Shield actif — pas encore de position réseau, le navigateur reste figé", car: "Le GPS de la voiture est de nouveau fiable", off: "Les navigateurs reviennent au GPS du téléphone", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "h", m: "m", none: "pas de position" },
-    uk: { net: "GPS Shield активний — навігація на мережевій локації (±%s м)", netNone: "GPS Shield активний — пошук мережевої локації…", car: "GPS автомобіля відновлено", off: "Навігаційні додатки повернуто на GPS телефону", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "h", m: "m", none: "Немає фіксу" },
-    ru: { net: "GPS Shield активен — навигация по сети (±%s м)", netNone: "GPS Shield активен — поиск координат по сети…", car: "GPS автомобиля восстановлен", off: "Навигация снова по GPS телефона", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "h", m: "m", none: "Нет фикса" }
+    es: { net: "GPS Shield activo — los navegadores usan la posición de red, ±%s m", netNone: "GPS Shield activo — aún no hay posición de red, el navegador se detiene", car: "El GPS del coche vuelve a estar limpio", off: "Los navegadores vuelven al GPS del teléfono", shield: "GPS SHIELD", noGps: "No GPS", min: "min", hr: "h", m: "m", none: "sin posición" }
   };
   var GT = GG_DICT[LANG] || GG_DICT.en;
   

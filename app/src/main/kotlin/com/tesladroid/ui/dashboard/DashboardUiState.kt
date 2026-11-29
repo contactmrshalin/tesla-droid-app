@@ -101,5 +101,11 @@ data class DashboardUiState(
 
     val resScale: Int = 100,
 
+    // Autonomous ADB Pairing Dialog State
+    val isAdbPairingDialogVisible: Boolean = false,
+    val adbPairingInProgress: Boolean = false,
+    val adbPairingErrorMessage: String? = null,
+    val adbPairingSuccessMessage: String? = null,
+
     val errorMessage: String? = null
 )

@@ -37,16 +37,17 @@ $buildTools = if (Test-Path $buildToolsDir) {
 
 $ks = Join-Path $env:USERPROFILE '.android\debug.keystore'
 $classesDex = Join-Path $projectDir 'classes10.dex'
+$injectorScript = Join-Path $projectDir 'tools_inject_engine.py'
 
 if (Test-Path $builtApk) {
     $outDir = Join-Path $projectDir 'app\build\outputs\apk\debug'
     $aligned = Join-Path $outDir 'TeslaDroid_aligned.apk'
     $dest = Join-Path $outDir 'TeslaDroid_aligned_signed.apk'
 
-    # Inject native backend classes (classes10.dex) as next sequential dex
-    if (Test-Path $classesDex) {
-        Write-Host "Injecting native backend engine into APK..." -ForegroundColor Cyan
-        python -c "import zipfile, re, shutil; apk = r'$builtApk'; src_dex = r'$classesDex'; dex_data = open(src_dex, 'rb').read(); zin = zipfile.ZipFile(apk, 'r'); entries = []; [entries.append((item, zin.read(item.filename))) for item in zin.infolist()]; zin.close(); dex_names = [e[0].filename for e in entries if re.match(r'^classes\d*\.dex$', e[0].filename)]; indices = [1 if x == 'classes.dex' else int(re.search(r'\d+', x).group()) for x in dex_names]; next_name = f'classes{max(indices) + 1}.dex'; tmp = apk + '.tmp'; zout = zipfile.ZipFile(tmp, 'w'); [zout.writestr(item, content) for item, content in entries]; zout.writestr(next_name, dex_data); zout.close(); shutil.move(tmp, apk); print(f'Successfully injected backend engine as {next_name}')"
+    # Inject native backend classes (classes10.dex) as classes2.dex
+    if ((Test-Path $classesDex) -and (Test-Path $injectorScript)) {
+        Write-Host "Injecting native backend engine into APK as classes2.dex..." -ForegroundColor Cyan
+        python $injectorScript $builtApk $classesDex
     }
 
     # Zipalign and sign with debug keystore

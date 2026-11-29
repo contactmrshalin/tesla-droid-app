@@ -166,12 +166,15 @@ fun DashboardScreen(
 
             // 6. System Permissions Modal BottomSheet
             if (uiState.isPermissionsSheetVisible) {
+                val activity = context as? android.app.Activity
                 PermissionsBottomSheet(
                     sheetState = permissionsSheetState,
                     permissionsState = uiState.permissionsState,
                     onDismiss = { viewModel.showPermissionsSheet(false) },
                     onRequestDevSettings = { viewModel.openDevSettings(context) },
                     onRequestAdbWifi = { viewModel.openAdbWifi(context) },
+                    onStartAdbPairing = { activity?.let { viewModel.startAdbPairing(it) } },
+                    onResetAdbPairing = { viewModel.resetAdbPairing(context) },
                     onOpenShizuku = { viewModel.openShizuku(context) },
                     onRequestShizukuPermission = { viewModel.requestShizukuPermission(context) },
                     onRequestBattery = { viewModel.openBatterySettings(context) },
@@ -179,6 +182,26 @@ fun DashboardScreen(
                     onActivateLicense = { viewModel.activateLicense(context) }
                 )
             }
+
+            // 8. Autonomous ADB Pairing Dialog
+            com.tesladroid.ui.dashboard.components.AdbPairingDialog(
+                isOpen = uiState.isAdbPairingDialogVisible,
+                pairingInProgress = uiState.adbPairingInProgress,
+                errorMessage = uiState.adbPairingErrorMessage,
+                successMessage = uiState.adbPairingSuccessMessage,
+                onDismiss = { viewModel.showAdbPairingDialog(false) },
+                onOpenSettings = {
+                    val act = context as? android.app.Activity
+                    if (act != null) {
+                        viewModel.startAdbPairing(act)
+                    } else {
+                        viewModel.openDevSettings(context)
+                    }
+                },
+                onSubmitCode = { code ->
+                    viewModel.submitAdbPairingCode(context, code)
+                }
+            )
 
             // 7. App Picker Modal BottomSheet (For picking installed apps)
             if (uiState.isAppPickerVisible) {

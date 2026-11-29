@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -131,7 +133,7 @@
 
         <!-- Bridge Provider -->
         <provider
-            android:name="com.tesladroid.engine.BridgeProvider"
+            android:name="com.invmaster.teslamirror.BridgeProvider"
             android:authorities="${applicationId}.bridge"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
@@ -175,7 +177,7 @@
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
 
-        <!-- Native Backend Car Bluetooth Receiver (ATTD 7.20) -->
+        <!-- Native Backend Car Bluetooth Receiver -->
         <receiver
             android:name="com.invmaster.teslamirror.CarBluetoothReceiver"
             android:exported="true">
@@ -216,6 +218,32 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-</application>
+
+        <!-- ADB Pairing Watch Service (Automated mDNS Pairing) -->
+        <service
+            android:name="com.invmaster.teslamirror.PairWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="watching for the system pairing dialog to offer a code field" />
+        </service>
+
+        <!-- Licence Job Service -->
+        <service
+            android:name="com.invmaster.teslamirror.LicenceJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <!-- Pair Reply Receiver (handles quick input PIN from notifications) -->
+        <receiver
+            android:name="com.invmaster.teslamirror.PairReplyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.invmaster.teslamirror.PAIR_REPLY" />
+            </intent-filter>
+        </receiver>
+
+    </application>
 
 </manifest>

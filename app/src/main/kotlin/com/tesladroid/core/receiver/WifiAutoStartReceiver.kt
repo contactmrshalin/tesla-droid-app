@@ -75,6 +75,7 @@ object WifiAutoStartManager {
                 val action = intent.action ?: return
                 Log.d(TAG, "Dynamic broadcast received: $action")
                 checkAndTrigger(ctx)
+                mainHandler.postDelayed({ checkAndTrigger(ctx) }, 1500L)
             }
         }
         dynamicReceiver = receiver
@@ -101,6 +102,8 @@ object WifiAutoStartManager {
                     override fun onAvailable(network: Network) {
                         Log.i(TAG, "NetworkCallback: Wi-Fi onAvailable")
                         mainHandler.postDelayed({ checkAndTrigger(appContext) }, 500L)
+                        mainHandler.postDelayed({ checkAndTrigger(appContext) }, 1500L)
+                        mainHandler.postDelayed({ checkAndTrigger(appContext) }, 3000L)
                     }
 
                     override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
@@ -122,6 +125,7 @@ object WifiAutoStartManager {
 
         // 3. Immediate check on start
         mainHandler.postDelayed({ checkAndTrigger(appContext) }, 1000L)
+        mainHandler.postDelayed({ checkAndTrigger(appContext) }, 2500L)
     }
 
     fun stop(context: Context) {
@@ -144,15 +148,22 @@ object WifiAutoStartManager {
     fun getConnectedWifiSsid(context: Context, capabilities: NetworkCapabilities? = null): String? {
         // Tier 1: From NetworkCapabilities
         try {
-            val caps = capabilities ?: run {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                val net = cm?.activeNetwork
-                if (net != null) cm.getNetworkCapabilities(net) else null
-            }
-            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                val wifiInfo = caps.transportInfo as? WifiInfo
-                val s = wifiInfo?.ssid?.trim()?.removeSurrounding("\"")
-                if (!s.isNullOrBlank() && s != "<unknown ssid>") return s
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                val capsList = mutableListOf<NetworkCapabilities>()
+                if (capabilities != null) capsList.add(capabilities)
+                val active = cm.activeNetwork
+                if (active != null) cm.getNetworkCapabilities(active)?.let { capsList.add(it) }
+                for (n in cm.allNetworks) {
+                    cm.getNetworkCapabilities(n)?.let { capsList.add(it) }
+                }
+                for (caps in capsList) {
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        val wifiInfo = caps.transportInfo as? WifiInfo
+                        val s = wifiInfo?.ssid?.trim()?.removeSurrounding("\"")
+                        if (!s.isNullOrBlank() && s != "<unknown ssid>") return s
+                    }
+                }
             }
         } catch (_: Throwable) {}
 
@@ -169,8 +180,9 @@ object WifiAutoStartManager {
             if (out.isNotBlank()) {
                 val match = Regex("""Wifi is connected to "([^"]+)"""").find(out)
                     ?: Regex("""SSID: "([^"]+)"""").find(out)
+                    ?: Regex("""SSID:\s*([^\s,]+)""").find(out)
                 if (match != null) {
-                    val s = match.groupValues[1].trim()
+                    val s = match.groupValues[1].trim().removeSurrounding("\"")
                     if (s.isNotBlank() && s != "<unknown ssid>") return s
                 }
             }
@@ -191,8 +203,9 @@ object WifiAutoStartManager {
                     p.waitFor()
                     val match = Regex("""Wifi is connected to "([^"]+)"""").find(out)
                         ?: Regex("""SSID: "([^"]+)"""").find(out)
+                        ?: Regex("""SSID:\s*([^\s,]+)""").find(out)
                     if (match != null) {
-                        val s = match.groupValues[1].trim()
+                        val s = match.groupValues[1].trim().removeSurrounding("\"")
                         if (s.isNotBlank() && s != "<unknown ssid>") return s
                     }
                 }
@@ -245,11 +258,13 @@ object WifiAutoStartManager {
             val sp = context.getSharedPreferences("tesladroid_prefs", Context.MODE_PRIVATE)
             sp.edit().putLong("car_bt_pending_at", System.currentTimeMillis()).apply()
 
-            // 1. If Shizuku is ready and VPN consent was already granted, start streaming directly
+            // 1. If Autonomous ADB or Shizuku is ready and VPN consent was already granted, start streaming directly
             try {
-                if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                val hasAdb = bridge.isAdbPaired(context)
+                val hasShizuku = try { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED } catch (_: Throwable) { false }
+                if (hasAdb || hasShizuku) {
                     if (bridge.checkVpnConsentRequired(context) == null) {
-                        Log.i(TAG, "Directly starting Shizuku streaming from background...")
+                        Log.i(TAG, "Directly starting streaming from background (hasAdb=$hasAdb, hasShizuku=$hasShizuku)...")
                         bridge.startShizukuStreaming(context)
                     }
                 }
@@ -267,12 +282,22 @@ object WifiAutoStartManager {
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed to start MainActivity: ${t.message}")
             }
+
+            // 3. Fallback: Privileged am start to bypass Android 10+ background activity restrictions
+            try {
+                com.tesladroid.engine.ShizukuBridge.executeCommand(
+                    context,
+                    "am start -n com.tesladroid/.MainActivity --es auto_start_source wifi"
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "Privileged am start failed: ${t.message}")
+            }
         } else {
             // Target Wi-Fi is NOT connected
             userManuallyStopped = false
             if (bridge.connectionState.value != ConnectionState.IDLE) {
                 if (disconnectRunnable == null) {
-                    val stopDelaySec = if (prefs.autoStopSeconds > 0) prefs.autoStopSeconds.toLong() else 30L
+                    val stopDelaySec = 10L
                     val stopDelayMs = stopDelaySec * 1000L
                     Log.i(TAG, "Target Wi-Fi disconnected while streaming! Holding wake lock and waiting $stopDelaySec seconds before auto-stop...")
                     acquireWakeLock(context, stopDelayMs + 5000L)

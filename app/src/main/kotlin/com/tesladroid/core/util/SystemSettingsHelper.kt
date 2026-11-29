@@ -21,6 +21,22 @@ object SystemSettingsHelper {
         }
     }
 
+    fun isAdbPaired(context: Context): Boolean {
+        return com.tesladroid.core.engine.CoreEngineBridge.instance.isAdbPaired(context)
+    }
+
+    fun startAdbPairing(activity: android.app.Activity): Boolean {
+        return com.tesladroid.core.engine.CoreEngineBridge.instance.startAdbPairing(activity)
+    }
+
+    fun pairAdb(context: Context, code: String): Pair<Boolean, String> {
+        return com.tesladroid.core.engine.CoreEngineBridge.instance.pairAdb(context, code)
+    }
+
+    fun resetAdbPairing(context: Context) {
+        com.tesladroid.core.engine.CoreEngineBridge.instance.resetAdbPairing(context)
+    }
+
     fun isAdbWifiEnabled(context: Context): Boolean {
         return try {
             Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1

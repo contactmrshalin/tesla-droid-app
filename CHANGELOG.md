@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-11-29
+
+### Added
+- **Autonomous Wireless ADB Engine (No Shizuku Required)**:
+  - Full parity with ATTD v7.25 backend architecture.
+  - Native embedded ADB TLS client (`io.github.muntashirakon.adb`) with mDNS auto-discovery (`PairWatchService`).
+  - Seamless notification-based pairing: enter the 6-digit PIN directly from Android's notification shade via `PairReplyReceiver`.
+  - Self-elevated `app_process` daemon (`teslamirror_svc`) launching with `shell` privileges (UID 2000) and bidirectional IPC over `BridgeProvider`.
+  - Automatic `WRITE_SECURE_SETTINGS` permission grant to maintain persistent ADB connectivity.
+  - Shizuku is now completely optional (retained as a collapsible legacy alternative in the readiness checklist).
+- **New In-Vehicle Browser UI & Vehicle Protocol**:
+  - Updated `index.html` (446 KB) with modern player controls, low-latency WebSockets, and in-car interface.
+  - Native Tesla Vehicle Command BLE integration (`CarControl` with full protobuf definitions: lock, unlock, doors, trunk, frunk, flash, honk, climate, vent, windows, charge port).
+  - Simulated vehicle sound synthesizer (`EngineSound` module with Synth, Cabin, Reverb, and resonance models).
+- **Localized Voice Assistant Packs**:
+  - Added native Ukrainian (`uk`) and multilingual voice prompt packs (`say/*_uk_*.pcm`).
+- **Streamlined Readiness Checklist**:
+  - Revamped Material 3 Permissions bottom sheet with 1-click ADB Pairing, quick developer settings navigation, and real-time pairing status indicators.
+
+---
+
 ## [1.0.0] - 2026-10-19
 
 ### Added

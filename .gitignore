@@ -15,6 +15,7 @@ local.properties
 # Local reverse-engineering / diagnostics artifacts
 .atttmp/
 .worktrees/
+decompiled_attd/
 build-verify.out.log
 device-screen.png
 window.xml

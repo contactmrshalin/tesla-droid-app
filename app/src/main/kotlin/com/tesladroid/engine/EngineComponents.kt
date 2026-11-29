@@ -55,16 +55,27 @@ class ShizukuBridge {
 
         @JvmStatic
         fun executeCommand(context: Context, cmd: String): String {
-            return execShell(cmd)
+            return execShell(cmd, context)
         }
 
         @JvmStatic
         fun b(context: Context, cmd: String): String {
-            return execShell(cmd)
+            return execShell(cmd, context)
         }
 
         @JvmStatic
-        fun execShell(command: String): String {
+        fun execShell(command: String, context: Context? = null): String {
+            val ctx = context ?: com.tesladroid.TeslaDroidApp.instance
+            // Try via native backend bridge first (autonomous ADB service or Shizuku)
+            try {
+                val attdBridgeClass = Class.forName("com.invmaster.teslamirror.ShizukuBridge")
+                val bMethod = attdBridgeClass.getMethod("b", Context::class.java, String::class.java)
+                val res = bMethod.invoke(null, ctx, command) as? String
+                if (!res.isNullOrEmpty() && !res.contains("not running", ignoreCase = true)) {
+                    return res
+                }
+            } catch (_: Throwable) {}
+
             return try {
                 val proc: Process = if (rikka.shizuku.Shizuku.pingBinder()) {
                     try {

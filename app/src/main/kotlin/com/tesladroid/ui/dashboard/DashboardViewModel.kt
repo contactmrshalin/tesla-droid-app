@@ -15,6 +15,7 @@ import com.tesladroid.core.util.AppPreferences
 import com.tesladroid.core.util.SystemSettingsHelper
 import com.tesladroid.engine.ShizukuBridge
 import com.tesladroid.ui.dashboard.components.InstalledAppItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,6 +196,7 @@ class DashboardViewModel : ViewModel() {
         bridge.initUrl(context)
         val devSettings = SystemSettingsHelper.isDevSettingsEnabled(context)
         val adbWifi = SystemSettingsHelper.isAdbWifiEnabled(context)
+        val adbPaired = SystemSettingsHelper.isAdbPaired(context)
         val shizukuInstalled = SystemSettingsHelper.isShizukuInstalled(context)
         val shizukuRunning = SystemSettingsHelper.isShizukuRunning()
         val shizukuPermission = SystemSettingsHelper.checkShizukuPermission(context)
@@ -246,6 +248,7 @@ class DashboardViewModel : ViewModel() {
                 permissionsState = current.permissionsState.copy(
                     devSettings = devSettings,
                     adbWifi = adbWifi,
+                    adbPaired = adbPaired,
                     shizukuInstalled = shizukuInstalled,
                     shizukuRunning = shizukuRunning,
                     shizukuPermission = shizukuPermission,
@@ -255,6 +258,66 @@ class DashboardViewModel : ViewModel() {
                 )
             )
         }
+    }
+
+    fun showAdbPairingDialog(show: Boolean) {
+        _uiState.update {
+            it.copy(
+                isAdbPairingDialogVisible = show,
+                adbPairingErrorMessage = null,
+                adbPairingSuccessMessage = null
+            )
+        }
+    }
+
+    fun startAdbPairing(activity: android.app.Activity) {
+        try {
+            val pairWatchClass = Class.forName("com.invmaster.teslamirror.PairWatchService")
+            val intent = android.content.Intent(activity, pairWatchClass)
+            activity.startForegroundService(intent)
+        } catch (e: Throwable) {
+            android.util.Log.e("DashboardViewModel", "Failed to start PairWatchService: ${e.message}")
+        }
+        _uiState.update {
+            it.copy(
+                isPermissionsSheetVisible = false,
+                isAdbPairingDialogVisible = true,
+                adbPairingErrorMessage = null,
+                adbPairingSuccessMessage = null
+            )
+        }
+        refreshPermissions(activity)
+    }
+
+    fun submitAdbPairingCode(context: Context, code: String) {
+        _uiState.update { it.copy(adbPairingInProgress = true, adbPairingErrorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val (success, message) = SystemSettingsHelper.pairAdb(context, code)
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                if (success) {
+                    _uiState.update { current ->
+                        current.copy(
+                            adbPairingInProgress = false,
+                            adbPairingSuccessMessage = "Successfully paired! Internal ADB engine active.",
+                            permissionsState = current.permissionsState.copy(adbPaired = true)
+                        )
+                    }
+                    refreshPermissions(context)
+                } else {
+                    _uiState.update { current ->
+                        current.copy(
+                            adbPairingInProgress = false,
+                            adbPairingErrorMessage = message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun resetAdbPairing(context: Context) {
+        SystemSettingsHelper.resetAdbPairing(context)
+        refreshPermissions(context)
     }
 
     fun activateLicense(context: Context) {
@@ -572,7 +635,8 @@ class DashboardViewModel : ViewModel() {
 
         refreshPermissions(context)
         val perms = _uiState.value.permissionsState
-        if (perms.shizukuRunning && perms.shizukuPermission) {
+        val hasExecutionPrivilege = perms.adbPaired || (perms.shizukuRunning && perms.shizukuPermission)
+        if (hasExecutionPrivilege) {
             hasAutoStarted = true
             if (!perms.licenseActive) {
                 activateLicense(context)
@@ -589,7 +653,8 @@ class DashboardViewModel : ViewModel() {
                 if ((isCarBtPending || !hasAutoStarted) && !userManuallyStopped && bridge.connectionState.value == ConnectionState.IDLE) {
                     refreshPermissions(context)
                     val p = _uiState.value.permissionsState
-                    if (p.shizukuRunning && p.shizukuPermission) {
+                    val canStart = p.adbPaired || (p.shizukuRunning && p.shizukuPermission)
+                    if (canStart) {
                         hasAutoStarted = true
                         if (!p.licenseActive) {
                             activateLicense(context)
@@ -613,25 +678,29 @@ class DashboardViewModel : ViewModel() {
         when (bridge.connectionState.value) {
             ConnectionState.IDLE, ConnectionState.ERROR -> {
                 userManuallyStopped = false
+                refreshPermissions(context)
                 val perms = _uiState.value.permissionsState
-                if (!perms.shizukuRunning) {
-                    android.widget.Toast.makeText(
-                        context,
-                        "Shizuku service is not running. Launch Shizuku or open permissions checklist",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
+                val hasExecutionPrivilege = perms.adbPaired || (perms.shizukuRunning && perms.shizukuPermission)
+
+                if (!hasExecutionPrivilege) {
+                    if (perms.shizukuRunning && !perms.shizukuPermission) {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Grant Shizuku permission for streaming",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        requestShizukuPermission(context)
+                    } else {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Wireless debugging (ADB) or Shizuku required",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
                     showPermissionsSheet(true)
                     return
                 }
-                if (!perms.shizukuPermission) {
-                    android.widget.Toast.makeText(
-                        context,
-                        "Please grant Shizuku permission",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                    requestShizukuPermission(context)
-                    return
-                }
+
                 if (!perms.licenseActive) {
                     activateLicense(context)
                 }
@@ -642,7 +711,7 @@ class DashboardViewModel : ViewModel() {
                     return
                 }
 
-                // Shizuku silent virtual display streaming without Android screen recording prompt
+                // Autonomous ADB or Shizuku virtual display streaming
                 bridge.startShizukuStreaming(context)
             }
             ConnectionState.STREAMING, ConnectionState.CAR_CONNECTED, ConnectionState.PREPARING -> {

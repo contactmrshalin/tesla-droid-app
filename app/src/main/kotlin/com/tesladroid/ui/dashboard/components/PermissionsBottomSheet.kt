@@ -1,5 +1,6 @@
 package com.tesladroid.ui.dashboard.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Terminal
@@ -37,6 +40,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +68,8 @@ fun PermissionsBottomSheet(
     onDismiss: () -> Unit,
     onRequestDevSettings: () -> Unit,
     onRequestAdbWifi: () -> Unit,
+    onStartAdbPairing: () -> Unit = {},
+    onResetAdbPairing: () -> Unit = {},
     onOpenShizuku: () -> Unit,
     onRequestShizukuPermission: () -> Unit,
     onRequestBattery: () -> Unit,
@@ -68,6 +77,8 @@ fun PermissionsBottomSheet(
     onActivateLicense: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showLegacyShizuku by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -107,9 +118,9 @@ fun PermissionsBottomSheet(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "All required system permissions and services for car display",
+                        text = "Autonomous ADB Engine (No Shizuku needed)",
                         fontSize = 12.sp,
-                        color = TextSecondary
+                        color = TeslaEmerald
                     )
                 }
                 IconButton(
@@ -133,7 +144,7 @@ fun PermissionsBottomSheet(
             // 1. Developer Options
             PermissionRow(
                 title = "1. Developer Options",
-                subtitle = "Required for wireless debugging and Shizuku operation",
+                subtitle = "Required for wireless debugging and system controls",
                 icon = Icons.Default.Build,
                 isGranted = permissionsState.devSettings,
                 onActionClick = onRequestDevSettings,
@@ -145,7 +156,7 @@ fun PermissionsBottomSheet(
             // 2. Wireless Debugging
             PermissionRow(
                 title = "2. Wireless Debugging (ADB)",
-                subtitle = "Allows local wireless connection to system services",
+                subtitle = "Allows local autonomous connection to vehicle display subsystem",
                 icon = Icons.Default.Wifi,
                 isGranted = permissionsState.adbWifi,
                 onActionClick = onRequestAdbWifi,
@@ -154,45 +165,39 @@ fun PermissionsBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 3. Shizuku Installed
+            // 3. Autonomous ADB Pairing
             PermissionRow(
-                title = "3. Shizuku Installed",
-                subtitle = "Provides screen control and touch injection without root",
+                title = "3. Autonomous ADB Pairing",
+                subtitle = if (permissionsState.adbPaired) {
+                    "Paired with internal ADB engine. Shizuku is no longer required!"
+                } else {
+                    "Tap 'Pair' to enter the 6-digit wireless debugging code"
+                },
                 icon = Icons.Default.Terminal,
-                isGranted = permissionsState.shizukuInstalled,
-                onActionClick = onOpenShizuku,
-                actionLabel = if (permissionsState.shizukuInstalled) "Open" else "Install"
+                isGranted = permissionsState.adbPaired,
+                onActionClick = {
+                    if (permissionsState.adbPaired) onResetAdbPairing() else onStartAdbPairing()
+                },
+                actionLabel = if (permissionsState.adbPaired) "Reset" else "Pair"
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 4. Shizuku Service Running
+            // 4. Notifications
             PermissionRow(
-                title = "4. Shizuku Service Running",
-                subtitle = "Privileged background service must be active to create virtual displays",
-                icon = Icons.Default.Terminal,
-                isGranted = permissionsState.shizukuRunning,
-                onActionClick = onOpenShizuku,
-                actionLabel = "Start"
+                title = "4. Stream & Pairing Notifications",
+                subtitle = "Required for entering pairing PIN and background foreground service",
+                icon = Icons.Default.Notifications,
+                isGranted = permissionsState.notifications,
+                onActionClick = onRequestNotifications,
+                actionLabel = "Allow"
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 5. Shizuku Permission for TeslaDroid
+            // 5. Background Activity (Battery)
             PermissionRow(
-                title = "5. Shizuku Permission Granted",
-                subtitle = "Grants TeslaDroid access to interact with the vehicle display",
-                icon = Icons.Default.Security,
-                isGranted = permissionsState.shizukuPermission,
-                onActionClick = onRequestShizukuPermission,
-                actionLabel = "Grant"
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 6. Background Activity (Battery)
-            PermissionRow(
-                title = "6. Background Activity (Battery Optimization)",
+                title = "5. Battery Optimization",
                 subtitle = "Prevents Android from killing the background stream while driving",
                 icon = Icons.Default.BatteryAlert,
                 isGranted = permissionsState.batteryOptimization,
@@ -202,21 +207,9 @@ fun PermissionsBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 7. Notifications
+            // 6. Engine Readiness (One-click instant activation)
             PermissionRow(
-                title = "7. Stream Service Notifications",
-                subtitle = "Keeps the streaming foreground service alive in Android",
-                icon = Icons.Default.Notifications,
-                isGranted = permissionsState.notifications,
-                onActionClick = onRequestNotifications,
-                actionLabel = "Allow"
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 8. Engine Readiness (One-click instant activation)
-            PermissionRow(
-                title = "8. Engine Readiness",
+                title = "6. Engine Readiness",
                 subtitle = if (permissionsState.licenseActive) "TeslaDroid core client is activated and ready." else "Tap for instant one-click activation",
                 icon = Icons.Default.VerifiedUser,
                 isGranted = permissionsState.licenseActive,
@@ -224,7 +217,70 @@ fun PermissionsBottomSheet(
                 actionLabel = "Ready"
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Collapsible Legacy Shizuku Alternative
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showLegacyShizuku = !showLegacyShizuku }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Legacy Alternative: Shizuku App",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextSecondary
+                )
+                Icon(
+                    imageVector = if (showLegacyShizuku) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = showLegacyShizuku) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    PermissionRow(
+                        title = "Shizuku App Installed",
+                        subtitle = "Optional legacy bridge if not using autonomous pairing",
+                        icon = Icons.Default.Terminal,
+                        isGranted = permissionsState.shizukuInstalled,
+                        onActionClick = onOpenShizuku,
+                        actionLabel = if (permissionsState.shizukuInstalled) "Open" else "Install"
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    PermissionRow(
+                        title = "Shizuku Service Running",
+                        subtitle = "Legacy external daemon",
+                        icon = Icons.Default.Terminal,
+                        isGranted = permissionsState.shizukuRunning,
+                        onActionClick = onOpenShizuku,
+                        actionLabel = "Start"
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    PermissionRow(
+                        title = "Shizuku Permission",
+                        subtitle = "Grants TeslaDroid access via external Shizuku",
+                        icon = Icons.Default.Security,
+                        isGranted = permissionsState.shizukuPermission,
+                        onActionClick = onRequestShizukuPermission,
+                        actionLabel = "Grant"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             Button(
                 onClick = onDismiss,

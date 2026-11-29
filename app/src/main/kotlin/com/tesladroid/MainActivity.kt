@@ -25,6 +25,16 @@ import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
 
+    private var safeResourcesInstance: com.tesladroid.core.util.SafeResources? = null
+
+    override fun getResources(): android.content.res.Resources {
+        val base = super.getResources()
+        if (safeResourcesInstance == null) {
+            safeResourcesInstance = com.tesladroid.core.util.SafeResources(base)
+        }
+        return safeResourcesInstance!!
+    }
+
     private val viewModel: DashboardViewModel by viewModels()
 
     private val recordAudioLauncher = registerForActivityResult(

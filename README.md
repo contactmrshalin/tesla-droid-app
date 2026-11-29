@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://tesla-droid.app"><b>🌐 Official Website</b></a> •
-  <a href="https://github.com/tesladroid11/tesla-droid-app/releases/download/v1.0.0/TeslaDroid-v1.0.0.apk"><b>📥 Direct APK Download</b></a> •
+  <a href="https://github.com/tesladroid11/tesla-droid-app/releases/download/v2.0.0/TeslaDroid-v2.0.0.apk"><b>📥 Direct APK Download</b></a> •
   <a href="https://www.patreon.com/cw/TeslaDroidApp"><b>❤️ Support on Patreon</b></a> •
   <a href="#-quick-start-guide"><b>🚀 Quick Start</b></a> •
   <a href="#-support--donations"><b>💰 Crypto Wallets</b></a>
@@ -49,9 +49,15 @@
 
 ## ⚡ Key Features
 
+### 🚀 Autonomous ADB Engine (No Shizuku Required!)
+- **Embedded ADB TLS Client**: Native implementation (`io.github.muntashirakon.adb`) running directly inside TeslaDroid.
+- **mDNS Auto-Pairing**: Automatically detects Android's Wireless Debugging pairing dialog.
+- **Notification Shade PIN Input**: Enter the 6-digit pairing code directly from your notification bar without switching apps.
+- **Self-Elevated Shell Daemon**: Spawns a background `teslamirror_svc` daemon with `shell` privileges (UID 2000) for touch injection and virtual display creation.
+
 ### 🎮 Ultra Low-Latency Display Engine
 - **Hardware-Accelerated Encoding**: Native `MediaCodec` pipeline leveraging H.264 and HEVC (H.265) hardware encoders.
-- **Bi-Directional Touch Input**: Direct touch and multi-touch gesture injection via privileged system services (`/dev/input` through Shizuku). No root required.
+- **Bi-Directional Touch Input**: Direct touch and multi-touch gesture injection.
 - **Adaptive Bitrate & Frame Rate**: Dynamic video stream configurations from 4 Mbps up to 20 Mbps, supporting 20, 30, 40, and 60 FPS refresh rates.
 - **Display Density Tuning**: Custom virtual display DPI scaling (160 to 400 DPI) for optimal app layout and interface sharpness on Tesla's center touchscreen.
 
@@ -62,21 +68,20 @@
 - **Automated Mobile Hotspot**: Automatically activates your phone's Wi-Fi hotspot upon session launch and turns it off when streaming terminates.
 - **OLED Battery & Thermal Saver**: Independent screen dimming overlay allows the phone's physical display to stay dark while streaming continuously to the vehicle.
 
-### 🔊 Studio Audio Routing
+### 🔊 Studio Audio & Sound Synthesizer
 - **Dual Audio Architecture**:
   - **Direct Tesla Bluetooth**: Zero-delay high-fidelity sound directly routed through the car's Bluetooth audio channel.
   - **Web Audio (PCM / Opus)**: Stream uncompressed 16-bit PCM audio or bandwidth-efficient Opus audio directly inside the Tesla browser session.
-- **Audio-Video Synchronization**: Fine-grained sub-second audio sync adjustment (0–300 ms delay compensation).
+- **Engine Sound Synthesizer**: Speed-synchronized simulated vehicle acoustic effects (Synth, V8, Spaceship).
 
 ### 🛰️ GPS Shield (Anti-Jamming & Spoofing Protection)
 - **Advanced Navigation Cybersecurity**: Safeguards navigation applications (Waze, Google Maps) against satellite signal anomalies, electronic jamming, and GPS spoofing attacks.
 - **Dynamic Fused Fallback**: Continuously monitors satellite signal integrity. When anomalies, spoofed coordinate jumps, or RF interference are detected, the system immediately transitions navigation apps to fused cellular network and Wi-Fi positioning.
-- **Seamless Recovery**: Automatically transitions back to high-precision satellite positioning once clean signals are restored, maintaining uninterrupted turn-by-turn route guidance.
 
 ### 🤖 Multimodal AI In-Cabin Assistant
 - Direct integration with Google Gemini live multimodal voice assistants.
 - Hands-free wake word activation ("Hey Tesla") with animated edge glow visual effects.
-- Floating in-browser assistant button for rapid voice commands and vehicle control.
+- Built-in localized voice prompt packs (Ukrainian, English, German, French, Spanish).
 
 ---
 
@@ -86,7 +91,8 @@
 graph LR
     subgraph Android Device
         TD[TeslaDroid App] --> ComposeUI[Material 3 Dashboard]
-        TD --> ShizukuBridge[Shizuku /dev/input Bridge]
+        TD --> EmbeddedADB[Embedded Wireless ADB Engine]
+        EmbeddedADB --> AppProcessDaemon[Privileged svc Daemon UID 2000]
         TD --> MediaCodec[MediaCodec Hardware Pipeline]
         TD --> CIOServer[Local CIO Web Server :8443]
         TD --> HotspotMgr[Hotspot & Trigger Manager]
@@ -98,7 +104,7 @@ graph LR
     end
 
     CIOServer -- HTTPS / WSS Stream --> Browser
-    Browser -- Touch Events --> CIOServer --> ShizukuBridge
+    Browser -- Touch Events --> CIOServer --> AppProcessDaemon
 ```
 
 ---
@@ -106,16 +112,17 @@ graph LR
 ## 🚀 Quick Start Guide
 
 ### Prerequisites
-1. An Android phone running **Android 10 (API 29)** or newer.
-2. [Shizuku](https://shizuku.rikka.app/) installed and running via Wireless Debugging or root.
-3. Tesla vehicle running firmware with Chromium-based browser support.
+1. An Android phone running **Android 11 (API 30)** or newer (recommended for Wireless Debugging).
+2. Tesla vehicle running firmware with Chromium-based browser support.
 
 ### Setup Instructions
 
-1. **Start Shizuku**:
-   - Open Shizuku on your phone.
-   - Start Shizuku via **Wireless Debugging** (in Developer Options) or Root.
-   - Grant permission to **TeslaDroid**.
+1. **Autonomous 1-Click ADB Pairing (One-time setup)**:
+   - In TeslaDroid, open **Readiness Checklist** and tap **Pair**.
+   - TeslaDroid will automatically open **Developer Options → Wireless Debugging**.
+   - Tap **Pair device with pairing code**.
+   - Pull down your Android notification shade, type the **6-digit pairing PIN** into TeslaDroid's notification, and hit Enter.
+   - *Done! Shizuku is completely optional and no longer required.*
 
 2. **Network Connection**:
    - Turn on your phone's Wi-Fi hotspot (WPA2 personal recommended).
@@ -123,7 +130,7 @@ graph LR
 
 3. **Open the Vehicle Browser**:
    - Launch the browser on your Tesla center screen.
-   - Enter the URL displayed at the top of TeslaDroid (or use the 6-character short code `https://car.tesla-droid.app/xxxxxx`).
+   - Enter the short URL displayed on TeslaDroid (`car.tesla-droid.app/xxxxxx`).
    - Bookmark the page in your car's browser for instant future access.
 
 4. **Enjoy Seamless Mirroring**:
@@ -140,53 +147,9 @@ TeslaDroid is built using modern Android Gradle build tools.
 git clone https://github.com/tesladroid11/tesla-droid-app.git
 cd tesla-droid-app
 
-# Build debug APK
-./gradlew assembleDebug
-
-# Install on connected device via ADB
-./gradlew installDebug
+# Build, align & sign debug APK
+.\build_tesladroid.ps1 assembleDebug
 ```
 
----
-
-## ❤️ Support & Donations
-
-TeslaDroid is **100% free, community-driven, and open-source**. There are no paywalls, subscriptions, or telemetry. Your contributions directly fund test hardware, server bandwidth, and continuous reverse-engineering against new Tesla Chromium firmware releases.
-
-### Patreon
-Support ongoing development with monthly or one-time contributions:  
-👉 **[Support on Patreon (TeslaDroidApp)](https://www.patreon.com/cw/TeslaDroidApp)**
-
-### Cryptocurrency
-| Currency | Network | Address |
-| :--- | :--- | :--- |
-| **USDT** | TRC-20 | `TFghs2UzVVTo8xLbe9aws2WBc8YvrNB8kW` |
-| **Bitcoin** | Native SegWit | `bc1qj92ptfk7vahdm94vh805zgymxx2ggt6zn2rqat` |
-| **Ethereum** | ERC-20 / Arbitrum | `0xb46e07cded28324b49086eb1aa2c2bea7654354d` |
-| **Solana** | SOL | `7Hx5Q3uPN63NYMGCn214HxvnYQVxvafxLSQYEXPqFNuE` |
-
----
-
-## 🌐 Community & Contact
-
-- **Official Website**: [tesla-droid.app](https://tesla-droid.app)
-- **Technical Support & Inquiries**: `tesladroid@proton.me`
-- **Issue Tracker**: [GitHub Issues](https://github.com/tesladroid11/tesla-droid-app/issues)
-
----
-
-## 🌟 Stargazers over time
-
-[![Star History Chart](https://api.star-history.com/svg?repos=tesladroid11/tesla-droid-app&type=Date)](https://star-history.com/#tesladroid11/tesla-droid-app&Date)
-
----
-
-## 📄 License
-
-TeslaDroid is licensed under the **Apache License, Version 2.0**. See the [LICENSE](LICENSE) file for more information.
-
----
-
-## ⚠️ Disclaimer
-
-*TeslaDroid is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Tesla, Inc. or Google LLC. Always prioritize road safety and observe local driving laws while operating motor vehicles.*
+The resulting signed APK will be located at:
+`app/build/outputs/apk/debug/TeslaDroid_aligned_signed.apk`

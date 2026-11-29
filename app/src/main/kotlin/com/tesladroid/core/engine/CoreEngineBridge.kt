@@ -108,6 +108,76 @@ class CoreEngineBridge private constructor() {
         }
     }
 
+    fun isAdbPaired(context: Context): Boolean {
+        return try {
+            val adbShellClass = Class.forName("com.invmaster.teslamirror.AdbShell")
+            val qMethod = adbShellClass.getMethod("q", Context::class.java)
+            qMethod.invoke(null, context) as? Boolean ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun startAdbPairing(activity: android.app.Activity): Boolean {
+        return try {
+            val pairWatchClass = Class.forName("com.invmaster.teslamirror.PairWatchService")
+            val intent = Intent(activity, pairWatchClass)
+            activity.startForegroundService(intent)
+            val adbPairingClass = Class.forName("com.invmaster.teslamirror.AdbPairing")
+            val bMethod = adbPairingClass.getMethod("b", Context::class.java)
+            bMethod.invoke(null, activity)
+            true
+        } catch (e: Throwable) {
+            Log.e("CoreEngineBridge", "Failed to start ADB pairing: ${e.message}", e)
+            false
+        }
+    }
+
+    fun pairAdb(context: Context, code: String): Pair<Boolean, String> {
+        return try {
+            val cleanCode = code.trim()
+            if (cleanCode.length != 6 || !cleanCode.all { it.isDigit() }) {
+                return Pair(false, "Pairing code must contain exactly 6 digits")
+            }
+            val safeContext = com.tesladroid.core.util.SafeResourceContext(context)
+            val adbShellClass = Class.forName("com.invmaster.teslamirror.AdbShell")
+            val instanceField = adbShellClass.getDeclaredField("a")
+            instanceField.isAccessible = true
+            val adbShellInstance = instanceField.get(null)
+
+            val pMethod = adbShellClass.getMethod("p", Context::class.java, String::class.java)
+            val result = pMethod.invoke(adbShellInstance, safeContext, cleanCode)
+
+            val okClass = Class.forName("com.invmaster.teslamirror.AdbShell\$Result\$Ok")
+            if (okClass.isInstance(result)) {
+                Log.i("CoreEngineBridge", "Autonomous ADB Pairing SUCCESS!")
+                Pair(true, "Successfully paired!")
+            } else {
+                val failClass = Class.forName("com.invmaster.teslamirror.AdbShell\$Result\$Fail")
+                val msgField = failClass.declaredFields.firstOrNull { it.type == String::class.java }
+                msgField?.isAccessible = true
+                val msg = (msgField?.get(result) as? String) ?: "Failed to pair device"
+                Log.w("CoreEngineBridge", "Autonomous ADB Pairing FAILED: $msg")
+                Pair(false, msg)
+            }
+        } catch (e: Throwable) {
+            Log.e("CoreEngineBridge", "Pairing execution error: ${e.message}", e)
+            Pair(false, e.message ?: "Pairing error")
+        }
+    }
+
+    fun resetAdbPairing(context: Context) {
+        try {
+            val adbShellClass = Class.forName("com.invmaster.teslamirror.AdbShell")
+            adbShellClass.getMethod("g", Context::class.java).invoke(null, context)
+            val prefsClass = Class.forName("com.invmaster.teslamirror.Prefs")
+            prefsClass.getMethod("T", Context::class.java, Boolean::class.javaPrimitiveType).invoke(null, context, false)
+            Log.i("CoreEngineBridge", "ADB pairing reset manually")
+        } catch (e: Throwable) {
+            Log.w("CoreEngineBridge", "Error resetting ADB pairing: ${e.message}")
+        }
+    }
+
     fun checkVpnConsentRequired(context: Context): Intent? {
         return VpnService.prepare(context)
     }
@@ -159,22 +229,28 @@ class CoreEngineBridge private constructor() {
             if (shizukuBridgeClass != null) {
                 val instanceField = shizukuBridgeClass.getField("a")
                 val shizukuBridgeInstance = instanceField.get(null)
-                val g4cClass = Class.forName("g4.c")
-                val callback = java.lang.reflect.Proxy.newProxyInstance(
-                    context.classLoader,
-                    arrayOf(g4cClass)
-                ) { _, method, args ->
-                    if (method.name == "D") {
-                        val userService = args?.get(0)
-                        val note = args?.get(1) as? String
-                        Log.i("CoreEngineBridge", "ShizukuBridge bind callback: userService=$userService, note=$note")
+                val bindMethod = shizukuBridgeClass.methods.firstOrNull { it.name == "a" && it.parameterTypes.size == 2 }
+                if (bindMethod != null) {
+                    val callbackClass = bindMethod.parameterTypes[1]
+                    val callback = java.lang.reflect.Proxy.newProxyInstance(
+                        context.classLoader,
+                        arrayOf(callbackClass)
+                    ) { _, _, args ->
+                        if (args != null && args.size >= 2) {
+                            val userService = args[0]
+                            val note = args[1] as? String
+                            Log.i("CoreEngineBridge", "Backend engine bind callback: userService=$userService, note=$note")
+                            handleShizukuReady(context, userService, note, onResult)
+                        }
+                        null
+                    }
+                    val safeCtx = com.tesladroid.core.util.SafeResourceContext(context)
+                    bindMethod.invoke(shizukuBridgeInstance, safeCtx, callback)
+                } else {
+                    ShizukuBridge.instance.bindUserService(context) { userService, note ->
                         handleShizukuReady(context, userService, note, onResult)
                     }
-                    null
                 }
-
-                val bindMethod = shizukuBridgeClass.getMethod("a", Context::class.java, g4cClass)
-                bindMethod.invoke(shizukuBridgeInstance, context, callback)
             } else {
                 ShizukuBridge.instance.bindUserService(context) { userService, note ->
                     Log.i("CoreEngineBridge", "Fallback ShizukuBridge bind callback: userService=$userService, note=$note")
@@ -225,14 +301,19 @@ class CoreEngineBridge private constructor() {
                     }
                 }.start()
             } else {
-                Log.e("CoreEngineBridge", "Failed to bind Shizuku user-service: $note")
+                Log.e("CoreEngineBridge", "Failed to bind backend user-service: $note")
                 _connectionState.value = ConnectionState.ERROR
+                val message = if (note?.contains("Shizuku") == true || note == null) {
+                    "Wireless debugging (ADB) required. Pair phone with pairing code."
+                } else {
+                    note
+                }
                 android.widget.Toast.makeText(
                     context,
-                    note ?: "Failed to start Shizuku service",
+                    message,
                     android.widget.Toast.LENGTH_LONG
                 ).show()
-                onResult?.invoke(false, note)
+                onResult?.invoke(false, message)
             }
         }
     }
@@ -259,11 +340,23 @@ class CoreEngineBridge private constructor() {
             val foregroundIntent = Intent(context, TeslaStreamingService::class.java).apply {
                 action = TeslaStreamingService.ACTION_START
             }
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = android.app.NotificationChannel(
+                    "capture",
+                    "Screen capture",
+                    android.app.NotificationManager.IMPORTANCE_LOW
+                )
+                nm.createNotificationChannel(channel)
+            }
+            com.tesladroid.core.util.SafeResources.installGlobally(com.tesladroid.TeslaDroidApp.instance)
+            com.tesladroid.core.util.SafeResources.hookRunningServices()
             context.startForegroundService(foregroundIntent)
             // The native service is legacy code and does not call startForeground on
             // Android 13. The wrapper above keeps this process foreground, so start
             // the native service normally and avoid Android's FGS startup timeout.
             context.startService(captureIntent)
+            com.tesladroid.core.util.SafeResources.hookRunningServices()
             Log.i("CoreEngineBridge", "$captureClass started as foreground service (token: $token)")
         } catch (e: Throwable) {
             Log.w("CoreEngineBridge", "CaptureService start error: ${e.message}")
@@ -740,6 +833,7 @@ class CoreEngineBridge private constructor() {
             var hadClientConnected = false
             var zeroClientsSinceMs = 0L
             var hasAutoLaunchedApp = false
+            var consecutiveNotRunningCount = 0
 
             while (isActive) {
                 delay(1000L)
@@ -756,19 +850,30 @@ class CoreEngineBridge private constructor() {
                     _shortUrl.value = currentShortUrl
                 }
 
-                // Poll StreamServer status
+                // Poll StreamServer and CaptureService status
                 try {
-                    val isRunning: Boolean = try {
+                    val isServiceActive: Boolean = try {
+                        val captureClass = Class.forName("com.invmaster.teslamirror.CaptureService")
+                        val z1Field = captureClass.getField("z1")
+                        z1Field.get(null) != null
+                    } catch (_: Throwable) {
+                        false
+                    }
+
+                    val isStreamServerRunning: Boolean = try {
                         val streamServerClass = Class.forName("com.invmaster.teslamirror.StreamServer")
-                        val isRunningMethod = try {
-                            streamServerClass.getMethod("o")
-                        } catch (_: Throwable) {
-                            streamServerClass.getMethod("n")
-                        }
-                        isRunningMethod.invoke(null) as? Boolean ?: false
+                        val nRes = try {
+                            streamServerClass.getMethod("n").invoke(null) as? Boolean ?: false
+                        } catch (_: Throwable) { false }
+                        val oRes = try {
+                            streamServerClass.getMethod("o").invoke(null) as? Boolean ?: false
+                        } catch (_: Throwable) { false }
+                        nRes || oRes
                     } catch (_: Throwable) {
                         StreamServer.isRunning
                     }
+
+                    val isRunning: Boolean = isServiceActive || isStreamServerRunning
 
                     val clientCount: Int = try {
                         val streamServerClass = Class.forName("com.invmaster.teslamirror.StreamServer")
@@ -805,6 +910,7 @@ class CoreEngineBridge private constructor() {
                     } catch (_: Throwable) {}
 
                     if (isRunning && clientCount > 0) {
+                        consecutiveNotRunningCount = 0
                         hadClientConnected = true
                         zeroClientsSinceMs = 0L
                         _connectionState.value = ConnectionState.CAR_CONNECTED
@@ -858,34 +964,39 @@ class CoreEngineBridge private constructor() {
                             }
                         }
                     } else if (isRunning) {
+                        consecutiveNotRunningCount = 0
                         _connectionState.value = ConnectionState.STREAMING
                         _connectedClientsCount.value = 0
 
                         // Auto-stop grace countdown when vehicle browser disconnects or leaves page
-                        if (hadClientConnected) {
+                        val userAutoStopSec = AppPreferences(context).autoStopSeconds
+                        if (userAutoStopSec > 0 && hadClientConnected) {
                             if (zeroClientsSinceMs == 0L) {
                                 zeroClientsSinceMs = SystemClock.elapsedRealtime()
                             }
                             val elapsedSec = (SystemClock.elapsedRealtime() - zeroClientsSinceMs) / 1000L
-                            val userAutoStopSec = AppPreferences(context).autoStopSeconds
-                            val autoStopThreshold = if (userAutoStopSec > 0) userAutoStopSec else 30
-
-                            if (elapsedSec >= autoStopThreshold) {
-                                Log.i("CoreEngineBridge", "Auto-stop: Vehicle browser was disconnected for $elapsedSec s (threshold: $autoStopThreshold s). Stopping stream!")
+                            if (elapsedSec >= userAutoStopSec) {
+                                Log.i("CoreEngineBridge", "Auto-stop: Vehicle browser was disconnected for $elapsedSec s (threshold: $userAutoStopSec s). Stopping stream!")
                                 withContext(Dispatchers.Main) {
                                     stopStreaming(context)
                                     dismissSystemDim()
                                 }
                                 break
                             }
+                        } else {
+                            zeroClientsSinceMs = 0L
                         }
                     } else {
-                        if (_connectionState.value != ConnectionState.IDLE) {
-                            Log.i("CoreEngineBridge", "StreamServer stopped. Setting state to IDLE.")
-                            withContext(Dispatchers.Main) {
-                                stopStreaming(context)
-                                dismissSystemDim()
+                        consecutiveNotRunningCount++
+                        if (consecutiveNotRunningCount >= 10) {
+                            if (_connectionState.value != ConnectionState.IDLE) {
+                                Log.i("CoreEngineBridge", "StreamServer/CaptureService confirmed stopped ($consecutiveNotRunningCount ticks). Setting state to IDLE.")
+                                withContext(Dispatchers.Main) {
+                                    stopStreaming(context)
+                                    dismissSystemDim()
+                                }
                             }
+                            break
                         }
                     }
                 } catch (e: Throwable) {
@@ -1099,19 +1210,27 @@ class CoreEngineBridge private constructor() {
     }
 
     fun notifyCarGpsNavChanged(context: Context, enabled: Boolean) {
-        if (!enabled) {
-            try {
-                val mockGpsClass = Class.forName("com.invmaster.teslamirror.MockGps")
-                val instanceField = mockGpsClass.getField("f1627a")
-                val mockGps = instanceField.get(null)
-                if (mockGps != null) {
+        try {
+            val mockGpsClass = Class.forName("com.invmaster.teslamirror.MockGps")
+            val instanceField = try {
+                mockGpsClass.getDeclaredField("a").apply { isAccessible = true }
+            } catch (_: Throwable) {
+                mockGpsClass.getDeclaredField("f1935a").apply { isAccessible = true }
+            }
+            val mockGps = instanceField.get(null)
+            if (mockGps != null) {
+                if (enabled) {
+                    val dMethod = mockGpsClass.getMethod("d", Context::class.java, Boolean::class.javaPrimitiveType)
+                    dMethod.invoke(mockGps, context, true)
+                    Log.i("CoreEngineBridge", "MockGps enabled successfully via MockGps.d(context, true)")
+                } else {
                     val sMethod = mockGpsClass.getMethod("s", Context::class.java, String::class.java)
                     sMethod.invoke(mockGps, context, "settings")
                     Log.i("CoreEngineBridge", "MockGps stopped immediately as GPS Shield was disabled")
                 }
-            } catch (e: Throwable) {
-                Log.w("CoreEngineBridge", "Failed to stop MockGps: ${e.message}")
             }
+        } catch (e: Throwable) {
+            Log.w("CoreEngineBridge", "Failed to update MockGps: ${e.message}")
         }
         notifyPhoneConfigChanged(context)
     }
@@ -1120,9 +1239,10 @@ class CoreEngineBridge private constructor() {
         try {
             val captureService = getNativeCaptureService()
             if (captureService != null) {
-                val a0Method = captureService.javaClass.getMethod("a0")
-                a0Method.invoke(captureService)
-                Log.i("CoreEngineBridge", "Phone config broadcasted to Tesla browser via CaptureService.a0()")
+                // e0() constructs and broadcasts parameters {"p": {...}} to Tesla browser
+                val e0Method = captureService.javaClass.getMethod("e0")
+                e0Method.invoke(captureService)
+                Log.i("CoreEngineBridge", "Phone config broadcasted to Tesla browser via CaptureService.e0()")
             }
         } catch (e: Throwable) {
             Log.e("CoreEngineBridge", "notifyPhoneConfigChanged error: ${e.message}")
