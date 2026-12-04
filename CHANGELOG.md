@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- Video no longer stops in Drive when the local VPN is off (plain `http://<ip>:8099` link). The MSE fallback uses a `<video>` element, which the Tesla browser blocks while driving. The page now switches automatically to a software H.264 decoder (OpenH264 built to WebAssembly, BSD-2-Clause) that draws to the canvas and handles the phone's High-profile, level 6.0 stream. Force it with the "Software video decoder" checkbox at the bottom of the in-car apps menu (shown on http links, remembered), or `?sw=1` on the URL.
+
+### Changed
+- The dashboard "Dim Screen" tile is now a switch. Off: the phone screen is never dimmed (auto or manual). On: it dims right away while streaming, then follows the auto-dim timer.
+
 ## [2.0.0] - 2026-11-29
 
 ### Added

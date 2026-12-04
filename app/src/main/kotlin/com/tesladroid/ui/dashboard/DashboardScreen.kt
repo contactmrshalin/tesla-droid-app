@@ -125,7 +125,8 @@ fun DashboardScreen(
                     onAutoStartChanged = { viewModel.setAutoStart(it) },
                     autoHotspot = uiState.autoHotspot,
                     onAutoHotspotChanged = { viewModel.setAutoHotspot(it) },
-                    onDimScreenClick = { viewModel.setDimmed(true) },
+                    dimEnabled = uiState.dimEnabled,
+                    onDimEnabledChanged = { viewModel.setDimEnabled(it) },
                     onPowerButtonClick = {
                         viewModel.toggleStreaming(
                             context = context,

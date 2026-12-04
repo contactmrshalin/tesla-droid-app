@@ -39,6 +39,7 @@ data class DashboardUiState(
     // Tab 1: Controls & Connectivity
     val autoStopSeconds: Int = 0,
     val autoDimSeconds: Int = 30,
+    val dimEnabled: Boolean = true,
     val menuScale: Int = 100,
     
     // Tab 2: Display
